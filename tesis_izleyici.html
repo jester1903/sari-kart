@@ -44,6 +44,12 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 .filter-bar input[type=date],.filter-bar select{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--rsm);color:var(--text);font-family:inherit;font-size:12px;padding:5px 8px}
 .filter-bar input:focus,.filter-bar select:focus{outline:none;border-color:var(--accent)}
 .fsep{width:1px;height:20px;background:var(--border);flex-shrink:0}
+.month-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.mpill{font-family:inherit;font-size:12px;padding:5px 11px;border-radius:16px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);cursor:pointer;transition:all .13s;white-space:nowrap;user-select:none}
+.mpill:hover{color:var(--text);border-color:var(--text2)}
+.mpill.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:500}
+.mpill.all{border-color:var(--border2)}
+.mpill.all.active{background:var(--green);border-color:var(--green);color:#0f1117}
 .btn-apply{padding:5px 14px;font-size:12px;font-family:inherit;font-weight:500;background:var(--accent);color:#fff;border:none;border-radius:var(--rsm);cursor:pointer}
 .btn-apply:hover{opacity:.85}
 .btn-reset{padding:5px 12px;font-size:12px;font-family:inherit;background:transparent;border:1px solid var(--border2);color:var(--text2);border-radius:var(--rsm);cursor:pointer}
@@ -113,8 +119,25 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
   </div>
 
   <div class="filter-bar">
-    <div class="fg"><span class="flbl">Başlangıç</span><input type="date" id="fFrom"></div>
-    <div class="fg"><span class="flbl">Bitiş</span><input type="date" id="fTo"></div>
+    <div class="fg"><span class="flbl">Yıl</span><select id="fYear" onchange="setYear(this.value)"></select></div>
+    <div class="fg" style="flex-basis:100%;align-items:flex-start">
+      <span class="flbl" style="padding-top:6px">Ay</span>
+      <div class="month-row" id="monthRow">
+        <button class="mpill all active" data-m="" onclick="setMonth('')">Tümü</button>
+        <button class="mpill" data-m="01" onclick="setMonth('01')">Oca</button>
+        <button class="mpill" data-m="02" onclick="setMonth('02')">Şub</button>
+        <button class="mpill" data-m="03" onclick="setMonth('03')">Mar</button>
+        <button class="mpill" data-m="04" onclick="setMonth('04')">Nis</button>
+        <button class="mpill" data-m="05" onclick="setMonth('05')">May</button>
+        <button class="mpill" data-m="06" onclick="setMonth('06')">Haz</button>
+        <button class="mpill" data-m="07" onclick="setMonth('07')">Tem</button>
+        <button class="mpill" data-m="08" onclick="setMonth('08')">Ağu</button>
+        <button class="mpill" data-m="09" onclick="setMonth('09')">Eyl</button>
+        <button class="mpill" data-m="10" onclick="setMonth('10')">Eki</button>
+        <button class="mpill" data-m="11" onclick="setMonth('11')">Kas</button>
+        <button class="mpill" data-m="12" onclick="setMonth('12')">Ara</button>
+      </div>
+    </div>
     <div class="fsep"></div>
     <div class="fg"><span class="flbl">Bölge</span><select id="fZone"><option value="">Tümü</option></select></div>
     <div class="fg"><span class="flbl">Tür</span>
@@ -214,7 +237,8 @@ function autoLabelPx(ctx,name,zone,imgW,scale){
 function rectsOverlap(a,b){
   return !(a.x2<b.x1||b.x2<a.x1||a.y2<b.y1||b.y2<a.y1);
 }
-let filter={from:'',to:'',zone:'',type:''};
+const CUR_YEAR=String(new Date().getFullYear());
+let filter={year:CUR_YEAR,month:'',zone:'',type:''};
 let tooltip={incId:null};
 
 // ─── LOAD TESISLER ────────────────────────────────────────────────────────
@@ -232,9 +256,9 @@ async function loadTesisler(){
 
 async function onTesisChange(id){
   curTesisId=id||null;
-  tooltip.incId=null;activeTF=null;heatMode=false;
-  filter={from:'',to:'',zone:'',type:''};
-  ['fFrom','fTo'].forEach(i=>{const el=document.getElementById(i);if(el)el.value='';});
+  tooltip.incId=null;activeTF=null;heatMode=false;focusIdx=null;hideFocusBar();
+  filter={year:CUR_YEAR,month:'',zone:'',type:''};
+  syncMonthPills();
   ['fZone','fType'].forEach(i=>{const el=document.getElementById(i);if(el)el.value='';});
   document.querySelectorAll('.stat-card').forEach(c=>c.classList.remove('dimmed','active-filter'));
   document.getElementById('heatBtn').classList.remove('on');
@@ -269,7 +293,7 @@ async function onTesisChange(id){
     document.getElementById('tesBadge').style.display='inline-flex';
     document.getElementById('lastRefresh').textContent='Son güncelleme: '+new Date().toLocaleTimeString('tr-TR');
 
-    updateStats();updateZoneSel();
+    populateYears();updateStats();updateZoneSel();
 
     document.getElementById('loadingScreen').style.display='none';
     document.getElementById('mainContent').style.display='block';
@@ -294,7 +318,79 @@ async function refreshData(){
 }
 
 // ─── VIEWPORT STATE ───────────────────────────────────────────────────────
-let vp={scale:1,ox:0,oy:0,dragging:false,lastX:0,lastY:0};
+let vp={scale:1,ox:0,oy:0,dragging:false,moved:false,lastX:0,lastY:0};
+
+// ─── BÖLGE ODAK (spotlight + zoom) ─────────────────────────────────────────
+// Bir bölgeye tıklanınca o bölge öne çıkar/büyür, diğerleri soluklaşır.
+let focusIdx=null;        // odaktaki bölge indeksi, yoksa null
+let vpAnim=null;          // çalışan animasyon karesi
+function zoneBBoxNorm(pts){
+  let minX=1,maxX=0,minY=1,maxY=0;
+  pts.forEach(p=>{if(p.x<minX)minX=p.x;if(p.x>maxX)maxX=p.x;if(p.y<minY)minY=p.y;if(p.y>maxY)maxY=p.y;});
+  return{minX,maxX,minY,maxY,cx:(minX+maxX)/2,cy:(minY+maxY)/2,w:maxX-minX,h:maxY-minY};
+}
+// Odaklanınca bölgeyi tuvalin ~%68'ine sığdıracak viewport hedefi üretir
+function zoneTargetVP(z){
+  const c=document.getElementById('mapCanvas');
+  const cw=c.width,ch=c.height;
+  const bb=zoneBBoxNorm(z.pts);
+  const iw=mapImg.naturalWidth,ih=mapImg.naturalHeight;
+  const bwPx=Math.max(1,bb.w*iw), bhPx=Math.max(1,bb.h*ih);
+  let s=Math.min((cw*0.68)/bwPx,(ch*0.68)/bhPx);
+  s=Math.max(vp.scale,Math.min(s,8));   // en az mevcut ölçek, en çok 8×
+  const cenPx={x:bb.cx*iw,y:bb.cy*ih};
+  return{scale:s, ox:cw/2-cenPx.x*s, oy:ch/2-cenPx.y*s};
+}
+function animateVP(target,dur=420,cb){
+  if(vpAnim)cancelAnimationFrame(vpAnim);
+  const s0={scale:vp.scale,ox:vp.ox,oy:vp.oy}, t0=performance.now();
+  const ease=x=>1-Math.pow(1-x,3);       // easeOutCubic
+  function step(now){
+    const k=Math.min(1,(now-t0)/dur), e=ease(k);
+    vp.scale=s0.scale+(target.scale-s0.scale)*e;
+    vp.ox=s0.ox+(target.ox-s0.ox)*e;
+    vp.oy=s0.oy+(target.oy-s0.oy)*e;
+    drawMap();
+    if(k<1){vpAnim=requestAnimationFrame(step);}else{vpAnim=null;if(cb)cb();}
+  }
+  vpAnim=requestAnimationFrame(step);
+}
+function findZoneAt(nx,ny){
+  for(let i=zones.length-1;i>=0;i--){const z=zones[i];if(z.pts&&z.pts.length>=3&&ptInPoly(nx,ny,z.pts))return i;}
+  return null;
+}
+function focusOnZone(i){
+  if(i==null||!zones[i])return;
+  focusIdx=i;
+  animateVP(zoneTargetVP(zones[i]));
+  showFocusBar(zones[i].name);
+}
+// Tuvali değiştirmeden "tümünü göster" viewport hedefini hesaplar
+function fitTargetVP(){
+  const c=document.getElementById('mapCanvas');
+  const ww=c.width,wh=c.height,pad=20;
+  const s=Math.min((ww-pad*2)/mapImg.naturalWidth,(wh-pad*2)/mapImg.naturalHeight);
+  return{scale:s, ox:(ww-mapImg.naturalWidth*s)/2, oy:(wh-mapImg.naturalHeight*s)/2};
+}
+function clearFocus(){
+  if(focusIdx===null)return;
+  focusIdx=null;
+  hideFocusBar();
+  animateVP(fitTargetVP());
+}
+function showFocusBar(name){
+  let b=document.getElementById('focusBar');
+  if(!b){
+    b=document.createElement('button');
+    b.id='focusBar';b.className='btn-refresh';
+    b.style.cssText='position:absolute;top:10px;left:10px;z-index:5;background:rgba(26,29,39,.92);border-color:var(--accent);color:var(--accent);font-weight:500;box-shadow:0 2px 10px rgba(0,0,0,.4)';
+    b.onclick=()=>clearFocus();
+    document.getElementById('canvasWrap').appendChild(b);
+  }
+  b.innerHTML='← Tüm tesise dön';
+  b.style.display='block';
+}
+function hideFocusBar(){const b=document.getElementById('focusBar');if(b)b.style.display='none';}
 
 function fitCanvas(){
   if(!mapImg)return;
@@ -325,7 +421,7 @@ function updateStats(){
   // her kart kendi tür grubunu sayar → İş Kazası kartı kayıp sürelileri de içerir
   Object.keys(TYPES).forEach(k=>{
     const grp=typeGroup(k);
-    const n=incidents.filter(i=>grp.includes(i.type)).length;
+    const n=incidents.filter(i=>inPeriod(i)&&grp.includes(i.type)).length;
     document.getElementById(TYPES[k].key).textContent=n;
   });
 }
@@ -337,8 +433,23 @@ function updateZoneSel(){
 }
 
 // ─── FILTER ───────────────────────────────────────────────────────────────
-function applyFilter(){filter={from:document.getElementById('fFrom').value,to:document.getElementById('fTo').value,zone:document.getElementById('fZone').value,type:document.getElementById('fType').value};tooltip.incId=null;drawMap();}
-function resetFilter(){filter={from:'',to:'',zone:'',type:''};activeTF=null;['fFrom','fTo'].forEach(id=>document.getElementById(id).value='');['fZone','fType'].forEach(id=>document.getElementById(id).value='');document.querySelectorAll('.stat-card').forEach(c=>c.classList.remove('dimmed','active-filter'));tooltip.incId=null;drawMap();}
+function applyFilter(){filter.zone=document.getElementById('fZone').value;filter.type=document.getElementById('fType').value;tooltip.incId=null;drawMap();}
+function resetFilter(){filter={year:CUR_YEAR,month:'',zone:'',type:''};activeTF=null;populateYears();syncMonthPills();['fZone','fType'].forEach(id=>document.getElementById(id).value='');document.querySelectorAll('.stat-card').forEach(c=>c.classList.remove('dimmed','active-filter'));tooltip.incId=null;updateStats();drawMap();}
+// ── AY SEÇİCİ: bir aya tıkla → o ay haritada ve sayaçlarda; Tümü → o yılın tamamı ──
+function setMonth(m){filter.month=m;syncMonthPills();tooltip.incId=null;updateStats();drawMap();}
+function syncMonthPills(){document.querySelectorAll('#monthRow .mpill').forEach(b=>b.classList.toggle('active',(b.dataset.m||'')===(filter.month||'')));}
+// ── YIL SEÇİCİ: varsayılan bulunduğumuz yıl; veride geçmiş yıl varsa listeye eklenir ──
+function setYear(y){filter.year=y;tooltip.incId=null;updateStats();drawMap();}
+function populateYears(){
+  const sel=document.getElementById('fYear');if(!sel)return;
+  const ys=new Set([CUR_YEAR]);
+  incidents.forEach(i=>{if(i.date&&/^\d{4}/.test(i.date))ys.add(i.date.slice(0,4));});
+  const list=[...ys].sort((a,b)=>b-a);                 // en güncel yıl üstte
+  if(!list.includes(filter.year))filter.year=list.includes(CUR_YEAR)?CUR_YEAR:list[0];
+  sel.innerHTML='';
+  list.forEach(y=>{const o=document.createElement('option');o.value=y;o.textContent=y;sel.appendChild(o);});
+  sel.value=filter.year;
+}
 function toggleTF(t){if(activeTF===t){activeTF=null;document.querySelectorAll('.stat-card').forEach(c=>c.classList.remove('dimmed','active-filter'));}else{activeTF=t;const grp=typeGroup(t);Object.keys(TYPES).forEach(k=>{const inGrp=grp.includes(k);document.getElementById('card-'+k).classList.toggle('dimmed',!inGrp);document.getElementById('card-'+k).classList.toggle('active-filter',k===t);});}tooltip.incId=null;drawMap();}
 function toggleLabels(){
   showLabels=!showLabels;
@@ -349,7 +460,9 @@ function toggleLabels(){
 }
 function toggleHeat(){heatMode=!heatMode;const btn=document.getElementById('heatBtn');btn.classList.toggle('on',heatMode);btn.textContent=heatMode?'🌡 Isı Haritası ✓':'🌡 Isı Haritası';document.getElementById('heatLegend').style.display=heatMode?'flex':'none';tooltip.incId=null;drawMap();}
 
-function getFiltered(){return incidents.filter(i=>{if(filter.from&&i.date&&i.date<filter.from)return false;if(filter.to&&i.date&&i.date>filter.to)return false;if(filter.zone&&i.zone!==filter.zone)return false;if(!matchesType(i.type,filter.type))return false;if(!matchesType(i.type,activeTF))return false;return true;});}
+// Yıl her zaman, ay seçiliyse ay da eşleşmeli (yıl bazlı dönem)
+function inPeriod(i){ if(!i.date) return false; if(filter.year && i.date.slice(0,4)!==filter.year) return false; if(filter.month && i.date.slice(5,7)!==filter.month) return false; return true; }
+function getFiltered(){return incidents.filter(i=>{if(!inPeriod(i))return false;if(filter.zone&&i.zone!==filter.zone)return false;if(!matchesType(i.type,filter.type))return false;if(!matchesType(i.type,activeTF))return false;return true;});}
 
 // ─── GEOMETRY ─────────────────────────────────────────────────────────────
 function ptInPoly(nx,ny,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const xi=pts[i].x,yi=pts[i].y,xj=pts[j].x,yj=pts[j].y;if(((yi>ny)!=(yj>ny))&&(nx<(xj-xi)*(ny-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
@@ -480,13 +593,24 @@ function drawMap(){
   let pendingTip=null;
   const fs=Math.round(13/vp.scale),dotR=Math.round(5.5/vp.scale),dotRO=Math.round(8.5/vp.scale),dotRP=Math.round(12/vp.scale);
   function ni(nx,ny){return{x:nx*iw,y:ny*ih};}
+  function tracePoly(pts){ctx.beginPath();const p0=ni(pts[0].x,pts[0].y);ctx.moveTo(p0.x,p0.y);for(let i=1;i<pts.length;i++){const p=ni(pts[i].x,pts[i].y);ctx.lineTo(p.x,p.y);}ctx.closePath();}
   function drawZP(zone,sc,fc){
     if(!zone.pts||zone.pts.length<2)return;
-    ctx.beginPath();const p0=ni(zone.pts[0].x,zone.pts[0].y);ctx.moveTo(p0.x,p0.y);
-    for(let i=1;i<zone.pts.length;i++){const p=ni(zone.pts[i].x,zone.pts[i].y);ctx.lineTo(p.x,p.y);}
-    ctx.closePath();
+    tracePoly(zone.pts);
     if(fc){ctx.fillStyle=fc;ctx.fill();}
     if(sc){ctx.strokeStyle=sc;ctx.lineWidth=2/vp.scale;ctx.stroke();}
+  }
+  // ── SPOTLIGHT: odak dışını karart, odaktaki bölgeyi parlak bırak ──
+  const fz=(focusIdx!=null && zones[focusIdx] && zones[focusIdx].pts && zones[focusIdx].pts.length>=3)?zones[focusIdx]:null;
+  if(fz){
+    ctx.save();
+    ctx.fillStyle='rgba(10,13,22,0.60)';
+    ctx.fillRect(0,0,iw,ih);                 // tüm haritayı karart
+    ctx.restore();
+    ctx.save();                              // odak bölgesini kes, altlığı yeniden parlak çiz
+    tracePoly(fz.pts);ctx.clip();
+    ctx.drawImage(mapImg,0,0,iw,ih);
+    ctx.restore();
   }
   if(heatMode){
     const scores=new Array(zones.length).fill(0);
@@ -518,9 +642,18 @@ function drawMap(){
       });
     }
   } else {
-    zones.forEach(z=>{
+    zones.forEach((z,zi)=>{
       const parts=z.fill.split('|');
-      drawZP(z,parts[1],null); // sadece sınır çizgisi
+      if(fz){
+        if(zi===focusIdx){
+          drawZP(z,parts[1],null);                       // odak: tam renk sınır
+          tracePoly(z.pts);ctx.strokeStyle=parts[1]+'55';ctx.lineWidth=5/vp.scale;ctx.stroke(); // hafif dış parıltı
+        } else {
+          drawZP(z,parts[1]+'44',null);                  // odak dışı: soluk sınır
+        }
+      } else {
+        drawZP(z,parts[1],null); // sadece sınır çizgisi
+      }
     });
     // ── Etiketler: otomatik boyut + çakışma elemesi ──
     if(showLabels){
@@ -557,10 +690,14 @@ function drawMap(){
     filtered.forEach(inc=>{
       if(inc.x==null||inc.y==null)return;
       const p=ni(inc.x,inc.y),col=TYPES[inc.type]?.color||'#888';
+      // odak dışındaki noktalar soluk; odaktaki tam görünür
+      const dim=fz && !ptInPoly(inc.x,inc.y,fz.pts) && tooltip.incId!==inc.id;
+      ctx.save();if(dim)ctx.globalAlpha=0.22;
       if(tooltip.incId===inc.id){ctx.beginPath();ctx.arc(p.x,p.y,dotRP,0,Math.PI*2);ctx.fillStyle=col+'22';ctx.fill();ctx.strokeStyle=col+'88';ctx.lineWidth=1.5/vp.scale;ctx.stroke();}
       ctx.beginPath();ctx.arc(p.x,p.y,dotRO,0,Math.PI*2);ctx.fillStyle=col+'2a';ctx.fill();
       ctx.beginPath();ctx.arc(p.x,p.y,dotR,0,Math.PI*2);ctx.fillStyle=col+'ee';ctx.fill();
       ctx.strokeStyle=col;ctx.lineWidth=2/vp.scale;ctx.stroke();
+      ctx.restore();
     });
     if(tooltip.incId){
       const inc=incidents.find(i=>i.id===tooltip.incId);
@@ -596,21 +733,31 @@ canvas.addEventListener('wheel',e=>{
   const ns=Math.max(0.1,Math.min(vp.scale*delta,10));
   vp.ox=p.x-(p.x-vp.ox)*(ns/vp.scale);vp.oy=p.y-(p.y-vp.oy)*(ns/vp.scale);vp.scale=ns;drawMap();
 },{passive:false});
-canvas.addEventListener('dblclick',e=>{fitCanvas();drawMap();});
+canvas.addEventListener('dblclick',e=>{focusIdx=null;hideFocusBar();fitCanvas();drawMap();});
 canvas.addEventListener('mousedown',e=>{
-  if(e.button===0){const n=cn(e);if(!findIncidentAt(n.x,n.y)){vp.dragging=true;const p=cpx(e);vp.lastX=p.x;vp.lastY=p.y;}}
+  if(e.button===0){vp.moved=false;const n=cn(e);if(!findIncidentAt(n.x,n.y)){vp.dragging=true;const p=cpx(e);vp.lastX=p.x;vp.lastY=p.y;}}
 });
 canvas.addEventListener('mouseup',()=>{vp.dragging=false;});
 canvas.addEventListener('mouseleave',()=>{vp.dragging=false;});
 canvas.addEventListener('mousemove',e=>{
   const p=cpx(e);
-  if(vp.dragging){vp.ox+=p.x-vp.lastX;vp.oy+=p.y-vp.lastY;vp.lastX=p.x;vp.lastY=p.y;drawMap();return;}
-  const n=canvasToNorm(p.x,p.y);canvas.style.cursor=findIncidentAt(n.x,n.y)?'pointer':'grab';
+  if(vp.dragging){if(Math.abs(p.x-vp.lastX)+Math.abs(p.y-vp.lastY)>2)vp.moved=true;vp.ox+=p.x-vp.lastX;vp.oy+=p.y-vp.lastY;vp.lastX=p.x;vp.lastY=p.y;drawMap();return;}
+  const n=canvasToNorm(p.x,p.y);
+  canvas.style.cursor=findIncidentAt(n.x,n.y)?'pointer':(findZoneAt(n.x,n.y)!=null?'pointer':'grab');
 });
 canvas.addEventListener('click',e=>{
+  if(vp.moved){vp.moved=false;return;}          // kaydırma yapıldıysa tıklamayı yut
   const n=cn(e);const hit=findIncidentAt(n.x,n.y);
-  if(hit){tooltip.incId=(tooltip.incId===hit.id)?null:hit.id;}else{tooltip.incId=null;}
-  drawMap();
+  if(hit){tooltip.incId=(tooltip.incId===hit.id)?null:hit.id;drawMap();return;}
+  const zi=findZoneAt(n.x,n.y);
+  if(zi!=null){
+    tooltip.incId=null;
+    if(focusIdx===zi){clearFocus();}else{focusOnZone(zi);}
+    return;
+  }
+  // boşluğa tıklama: tooltip ve odağı kapat
+  tooltip.incId=null;
+  if(focusIdx!==null){clearFocus();}else{drawMap();}
 });
 
 // ─── AUTO REFRESH her 30 saniyede ─────────────────────────────────────────
@@ -625,7 +772,7 @@ setInterval(async()=>{
     const newZon=zon.map(r=>({name:r.name,fill:r.fill,pts:r.pts}));
     if(JSON.stringify(newInc)!==JSON.stringify(incidents)||JSON.stringify(newZon)!==JSON.stringify(zones)){
       incidents=newInc;zones=newZon;
-      updateStats();updateZoneSel();drawMap();
+      populateYears();updateStats();updateZoneSel();drawMap();
       document.getElementById('lastRefresh').textContent='Son güncelleme: '+new Date().toLocaleTimeString('tr-TR');
     }
   }catch(e){console.error(e);}
