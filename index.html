@@ -2693,11 +2693,11 @@ function drawTree(personLeaves, totalLeaves){
 
   ctx.lineCap='round'; ctx.lineJoin='round';
   function strokeBranch(x1,y1,x2,y2,w,root){
-    ctx.strokeStyle= root?'rgba(222,150,95,0.12)':'rgba(195,208,255,0.13)';
-    ctx.lineWidth=w*2.4;
+    ctx.strokeStyle= root?'rgba(222,150,95,0.09)':'rgba(195,208,255,0.09)';
+    ctx.lineWidth=w*2.1;
     ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
-    ctx.strokeStyle= root?'rgba(242,198,145,0.55)':'rgba(238,244,255,0.72)';
-    ctx.lineWidth=Math.max(0.5,w);
+    ctx.strokeStyle= root?'rgba(240,198,145,0.46)':'rgba(236,243,255,0.60)';
+    ctx.lineWidth=Math.max(0.4,w);
     ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
   }
 
@@ -2715,7 +2715,7 @@ function drawTree(personLeaves, totalLeaves){
         const na=ang+sign*spread+(r()-0.5)*0.26;
         gr(x2,y2,na,len*(0.78+r()*0.06),w*0.70,depth-1);
       }
-    })(W/2,groundY,Math.PI/2,H*0.085,8,6);
+    })(W/2,groundY,Math.PI/2,H*0.085,6.5,6);
   })();
 
   // GÖVDE + TAÇ (yukarı) — uçları topla
@@ -2733,7 +2733,7 @@ function drawTree(personLeaves, totalLeaves){
         const na=ang+sign*spread+(r()-0.5)*0.18;
         grow(x2,y2,na,len*(0.75+r()*0.06),w*0.72,depth-1);
       }
-    })(W/2,groundY,-Math.PI/2,H*0.125,8.5,9);
+    })(W/2,groundY,-Math.PI/2,H*0.12,6.2,9);
   })();
 
   // dengeli dağılım için karıştır (sabit tohum)
@@ -2743,35 +2743,47 @@ function drawTree(personLeaves, totalLeaves){
   const filled=Math.max(0,Math.min(totalLeaves,cap));
   const personStart=filled-Math.min(personLeaves,filled);
 
-  function leaf(x,y,kind){ // 0 boş, 1 diğer, 2 kişi
-    if(kind===0){ctx.fillStyle='rgba(210,220,255,0.06)';ctx.beginPath();ctx.arc(x,y,1.6,0,Math.PI*2);ctx.fill();return;}
-    const person=kind===2;
-    const R=person?6.5:5.5;
-    const halo=ctx.createRadialGradient(x,y,0,x,y,R*2.2);
-    halo.addColorStop(0,person?'rgba(247,201,72,0.5)':'rgba(74,222,128,0.45)');
-    halo.addColorStop(1,'rgba(0,0,0,0)');
-    ctx.fillStyle=halo;ctx.beginPath();ctx.arc(x,y,R*2.2,0,Math.PI*2);ctx.fill();
-    const c0=person?'#fff6cc':'#c7f9d6',c1=person?'#f7c948':'#4ade80',c2=person?'#e8941a':'#16a34a';
-    const g=ctx.createRadialGradient(x-R*0.3,y-R*0.3,0,x,y,R);
-    g.addColorStop(0,c0);g.addColorStop(0.6,c1);g.addColorStop(1,c2);
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fill();
-  }
+  // Zarif yaprak kümeleri
+  const rL=_treeRnd(555);
+  const motes=[];
+  anchors.forEach((pt,idx)=>{
+    if(idx>=filled) return;
+    const person= idx>=personStart;
+    const k=2+Math.floor(rL()*2);
+    for(let j=0;j<k;j++){
+      motes.push({x:pt.x+(rL()-0.5)*7.5, y:pt.y+(rL()-0.5)*7.5, person});
+    }
+  });
 
-  anchors.forEach((p,idx)=>{ if(idx>=filled) leaf(p.x,p.y,0); });
-  anchors.forEach((p,idx)=>{ if(idx<filled) leaf(p.x,p.y, idx>=personStart?2:1); });
+  // boş uçlar — çok soluk
+  ctx.fillStyle='rgba(210,220,255,0.05)';
+  anchors.forEach((pt,idx)=>{ if(idx>=filled){ctx.beginPath();ctx.arc(pt.x,pt.y,1.3,0,Math.PI*2);ctx.fill();} });
 
-  // savrulan yapraklar (sağ üst)
-  const driftN=Math.min(12,Math.round(filled/35));
-  const dr=_treeRnd(42);
-  for(let i=0;i<driftN;i++){
-    const t=i/Math.max(1,driftN);
-    const x=W*0.60+t*W*0.34+(dr()-0.5)*16;
-    const y=H*0.10+t*H*0.30+(dr()-0.5)*22;
-    const R=Math.max(1,4.5-t*2.5);
-    const g=ctx.createRadialGradient(x,y,0,x,y,R);
-    g.addColorStop(0,'#c7f9d6');g.addColorStop(0.6,'#4ade80');g.addColorStop(1,'#16a34a');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.fill();
-  }
+  // 1) yumuşak toplamsal ışıma
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  motes.forEach(m=>{
+    ctx.fillStyle=m.person?'rgba(245,200,90,0.15)':'rgba(90,210,130,0.13)';
+    ctx.beginPath();ctx.arc(m.x,m.y,m.person?5:4.2,0,Math.PI*2);ctx.fill();
+  });
+  ctx.restore();
+
+  // 2) çekirdek + minik parlama
+  motes.forEach(m=>{
+    ctx.fillStyle=m.person?'#f7d774':'#9ff0b4';
+    ctx.beginPath();ctx.arc(m.x,m.y,m.person?2.1:1.7,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.5)';
+    ctx.beginPath();ctx.arc(m.x-0.5,m.y-0.5,m.person?0.8:0.6,0,Math.PI*2);ctx.fill();
+  });
+
+  // savrulan yapraklar (sağ üst) — ışıma
+  const driftN=Math.min(14,Math.round(filled/30));
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const drA=_treeRnd(42);
+  for(let i=0;i<driftN;i++){const t=i/Math.max(1,driftN);const x=W*0.60+t*W*0.34+(drA()-0.5)*18;const y=H*0.10+t*H*0.30+(drA()-0.5)*24;ctx.fillStyle='rgba(90,210,130,0.14)';ctx.beginPath();ctx.arc(x,y,3.2*(1-t*0.4),0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+  const drB=_treeRnd(42);
+  for(let i=0;i<driftN;i++){const t=i/Math.max(1,driftN);const x=W*0.60+t*W*0.34+(drB()-0.5)*18;const y=H*0.10+t*H*0.30+(drB()-0.5)*24;ctx.fillStyle='#9ff0b4';ctx.beginPath();ctx.arc(x,y,Math.max(0.8,1.9*(1-t*0.4)),0,Math.PI*2);ctx.fill();}
 
   // Legend
   const legendY=H-12;
