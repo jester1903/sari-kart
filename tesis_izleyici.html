@@ -12,7 +12,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 .top-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
 .app-title{font-size:18px;font-weight:600;letter-spacing:-.3px}
 .app-sub{font-size:12px;color:var(--text2);margin-top:2px}
-.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top-right{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.tr-row{display:flex;gap:8px;align-items:center}
 .live-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--green);background:#22c97a15;border:1px solid #22c97a33;border-radius:20px;padding:4px 12px}
 .live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:blink 1.8s ease-in-out infinite}
 @keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
@@ -71,7 +72,26 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:var(--bg2)}
 ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
-@media(max-width:640px){body{padding:12px}.stats-row{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){
+  body{padding:12px}
+  .top-bar{flex-direction:column;align-items:stretch;gap:10px}
+  .top-right{align-items:stretch}
+  .tr-row{justify-content:space-between}
+  .tr-row>*{flex:1;justify-content:center;text-align:center}
+  .btn-heat,.btn-refresh{padding:8px 10px}
+  /* kaza-olay kartları: tek satır, yatay kaydırmalı */
+  .stats-row{grid-template-columns:none;display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:8px;scroll-snap-type:x mandatory;padding-bottom:4px}
+  .stat-card{flex:0 0 31%;scroll-snap-align:start;padding:9px}
+  .stat-num{font-size:18px}.stat-lbl{font-size:10px}
+  /* filtre: alt alta, aylar düzenli ızgara */
+  .filter-bar{flex-direction:column;align-items:stretch;gap:10px}
+  .filter-bar .fg{width:100%;justify-content:space-between}
+  .fg-ay{flex-direction:column;align-items:flex-start!important;gap:6px}
+  #monthRow{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;width:100%}
+  .mpill{text-align:center;padding:7px 2px}
+  .fsep{display:none}
+  .filter-bar select{flex:1}
+}
 </style>
 </head>
 <body>
@@ -79,13 +99,16 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 <div class="top-bar">
   <div>
     <div class="app-title">🏭 Tesis Olay İzleyici</div>
-    <div class="app-sub">Salt okunur · Supabase bulut verisi · Yönetici Panelindeki değişiklikler anında yansır</div>
   </div>
   <div class="top-right">
-    <button class="btn-heat" id="lblToggleBtn" onclick="toggleLabels()" style="border-color:#4f8ef7;color:#4f8ef7;background:#4f8ef718">🏷 Bölge Adları</button>
-    <button class="btn-heat" id="heatBtn" onclick="toggleHeat()">🌡 Isı Haritası</button>
-    <div class="live-badge"><span class="live-dot"></span>Canlı</div>
-    <button class="btn-refresh" onclick="refreshData()">🔄 Yenile</button>
+    <div class="tr-row">
+      <div class="live-badge"><span class="live-dot"></span>Canlı</div>
+      <button class="btn-refresh" onclick="refreshData()">🔄 Yenile</button>
+    </div>
+    <div class="tr-row">
+      <button class="btn-heat" id="lblToggleBtn" onclick="toggleLabels()" style="border-color:#4f8ef7;color:#4f8ef7;background:#4f8ef745">🏷 Adlar Gizli</button>
+      <button class="btn-heat" id="heatBtn" onclick="toggleHeat()">🌡 Isı Haritası</button>
+    </div>
   </div>
 </div>
 
@@ -120,7 +143,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 
   <div class="filter-bar">
     <div class="fg"><span class="flbl">Yıl</span><select id="fYear" onchange="setYear(this.value)"></select></div>
-    <div class="fg" style="flex-basis:100%;align-items:flex-start">
+    <div class="fg fg-ay" style="flex-basis:100%;align-items:flex-start">
       <span class="flbl" style="padding-top:6px">Ay</span>
       <div class="month-row" id="monthRow">
         <button class="mpill all active" data-m="" onclick="setMonth('')">Tümü</button>
@@ -209,7 +232,7 @@ function matchesType(incType,selected){ return !selected || typeGroup(selected).
 // ─── STATE ─────────────────────────────────────────────────────────────────
 let curTesisId=null, curTesisName='';
 let incidents=[], zones=[], imgDataUrl=null, mapImg=null;
-let heatMode=false, activeTF=null, showLabels=true;
+let heatMode=false, activeTF=null, showLabels=false, hoverZoneIdx=-1;
 
 // ─── OTOMATİK ETİKET BOYUTU ──────────────────────────────────────────────
 // Her bölgenin ekrandaki genişliğine göre etiket boyutunu kendisi hesaplar.
@@ -332,7 +355,7 @@ function zoneBBoxNorm(pts){
 // Odaklanınca bölgeyi tuvalin ~%68'ine sığdıracak viewport hedefi üretir
 function zoneTargetVP(z){
   const c=document.getElementById('mapCanvas');
-  const cw=c.width,ch=c.height;
+  const cw=c.clientWidth,ch=c.clientHeight;
   const bb=zoneBBoxNorm(z.pts);
   const iw=mapImg.naturalWidth,ih=mapImg.naturalHeight;
   const bwPx=Math.max(1,bb.w*iw), bhPx=Math.max(1,bb.h*ih);
@@ -368,7 +391,7 @@ function focusOnZone(i){
 // Tuvali değiştirmeden "tümünü göster" viewport hedefini hesaplar
 function fitTargetVP(){
   const c=document.getElementById('mapCanvas');
-  const ww=c.width,wh=c.height,pad=20;
+  const ww=c.clientWidth,wh=c.clientHeight,pad=20;
   const s=Math.min((ww-pad*2)/mapImg.naturalWidth,(wh-pad*2)/mapImg.naturalHeight);
   return{scale:s, ox:(ww-mapImg.naturalWidth*s)/2, oy:(wh-mapImg.naturalHeight*s)/2};
 }
@@ -399,7 +422,9 @@ function fitCanvas(){
   const ww=wrap.clientWidth;
   const wh=Math.max(500,Math.round(window.innerHeight*0.65));
   wrap.style.height=wh+'px';
-  c.width=ww;c.height=wh;c.style.width=ww+'px';c.style.height=wh+'px';
+  const dpr=Math.min(window.devicePixelRatio||1,3);
+  c.style.width=ww+'px';c.style.height=wh+'px';
+  c.width=Math.round(ww*dpr);c.height=Math.round(wh*dpr);
   const pad=20;
   vp.scale=Math.min((ww-pad*2)/mapImg.naturalWidth,(wh-pad*2)/mapImg.naturalHeight);
   vp.ox=(ww-mapImg.naturalWidth*vp.scale)/2;
@@ -584,7 +609,10 @@ function drawTipScreen(ctx,tip,cw,ch){
 
 function drawMap(){
   const canvas=document.getElementById('mapCanvas');if(!canvas||!mapImg)return;
-  const ctx=canvas.getContext('2d');const cw=canvas.width,ch=canvas.height;
+  const ctx=canvas.getContext('2d');
+  const dpr=(canvas.clientWidth?canvas.width/canvas.clientWidth:1)||1;
+  const cw=canvas.clientWidth||canvas.width, ch=canvas.clientHeight||canvas.height;
+  ctx.setTransform(dpr,0,0,dpr,0,0);   // retina netliği: CSS pikselinde çiz, cihaz çözünürlüğünde işle
   ctx.clearRect(0,0,cw,ch);ctx.fillStyle='#1a1d27';ctx.fillRect(0,0,cw,ch);
   ctx.save();ctx.translate(vp.ox,vp.oy);ctx.scale(vp.scale,vp.scale);
   const iw=mapImg.naturalWidth,ih=mapImg.naturalHeight;
@@ -710,22 +738,34 @@ function drawMap(){
   }
   ctx.restore();
   if(pendingTip)drawTipScreen(ctx,pendingTip,cw,ch);
-  ctx.font='11px Inter,sans-serif';ctx.fillStyle='rgba(255,255,255,0.3)';ctx.textAlign='right';
-  ctx.fillText(`${Math.round(vp.scale*100)}%  |  Tekerlek: zoom  Sürükle: kaydır  Çift tık: sıfırla`,cw-10,ch-8);
-  ctx.textAlign='left';
+  // hover (PC) / dokunma (mobil) ile bölge adı balonu — adlar kapalıyken
+  const bZi=(hoverZoneIdx>=0?hoverZoneIdx:(focusIdx!=null?focusIdx:-1));
+  if(!showLabels && !tooltip.incId && bZi>=0 && zones[bZi] && zones[bZi].pts && zones[bZi].pts.length>=3){
+    const z=zones[bZi], cen=polyCentroid(z.pts);
+    const sx=cen.x*iw*vp.scale+vp.ox, sy=cen.y*ih*vp.scale+vp.oy;
+    const lines=String(z.name).split('\n');
+    ctx.font='600 13px Inter,sans-serif';ctx.textAlign='center';
+    let tw=0;lines.forEach(l=>{const w=ctx.measureText(l).width;if(w>tw)tw=w;});
+    const lh=17,padX=10,padY=6,bw=tw+padX*2,bh=lh*lines.length+padY*2;
+    let bx=sx-bw/2,by=sy-bh/2;bx=Math.max(4,Math.min(cw-bw-4,bx));by=Math.max(4,Math.min(ch-bh-4,by));
+    const rr=7;ctx.fillStyle='rgba(16,19,28,0.94)';
+    ctx.beginPath();ctx.moveTo(bx+rr,by);ctx.lineTo(bx+bw-rr,by);ctx.quadraticCurveTo(bx+bw,by,bx+bw,by+rr);ctx.lineTo(bx+bw,by+bh-rr);ctx.quadraticCurveTo(bx+bw,by+bh,bx+bw-rr,by+bh);ctx.lineTo(bx+rr,by+bh);ctx.quadraticCurveTo(bx,by+bh,bx,by+bh-rr);ctx.lineTo(bx,by+rr);ctx.quadraticCurveTo(bx,by,bx+rr,by);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(79,142,247,0.6)';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle='#fff';lines.forEach((l,i)=>ctx.fillText(l,bx+bw/2,by+padY+lh*(i+1)-5));
+    ctx.textAlign='left';
+  }
 }
 
 // ─── CANVAS EVENTS ────────────────────────────────────────────────────────
 const canvas=document.getElementById('mapCanvas');
 function cn(e){
   const r=canvas.getBoundingClientRect();
-  const cx=(e.clientX-r.left)*(canvas.width/r.width);
-  const cy=(e.clientY-r.top)*(canvas.height/r.height);
-  return canvasToNorm(cx,cy);
+  // CSS pikseli (drawMap artık CSS pikselinde çiziyor)
+  return canvasToNorm(e.clientX-r.left, e.clientY-r.top);
 }
 function cpx(e){
   const r=canvas.getBoundingClientRect();
-  return{x:(e.clientX-r.left)*(canvas.width/r.width), y:(e.clientY-r.top)*(canvas.height/r.height)};
+  return{x:e.clientX-r.left, y:e.clientY-r.top};
 }
 canvas.addEventListener('wheel',e=>{
   if(!mapImg)return;e.preventDefault();
@@ -738,23 +778,28 @@ canvas.addEventListener('mousedown',e=>{
   if(e.button===0){vp.moved=false;const n=cn(e);if(!findIncidentAt(n.x,n.y)){vp.dragging=true;const p=cpx(e);vp.lastX=p.x;vp.lastY=p.y;}}
 });
 canvas.addEventListener('mouseup',()=>{vp.dragging=false;});
-canvas.addEventListener('mouseleave',()=>{vp.dragging=false;});
+canvas.addEventListener('mouseleave',()=>{vp.dragging=false;if(hoverZoneIdx!==-1){hoverZoneIdx=-1;drawMap();}});
 canvas.addEventListener('mousemove',e=>{
   const p=cpx(e);
   if(vp.dragging){if(Math.abs(p.x-vp.lastX)+Math.abs(p.y-vp.lastY)>2)vp.moved=true;vp.ox+=p.x-vp.lastX;vp.oy+=p.y-vp.lastY;vp.lastX=p.x;vp.lastY=p.y;drawMap();return;}
   const n=canvasToNorm(p.x,p.y);
-  canvas.style.cursor=findIncidentAt(n.x,n.y)?'pointer':(findZoneAt(n.x,n.y)!=null?'pointer':'grab');
+  const overInc=findIncidentAt(n.x,n.y);
+  const zi=findZoneAt(n.x,n.y);
+  canvas.style.cursor=overInc?'pointer':(zi!=null?'pointer':'grab');
+  // adlar kapalıyken hover ile bölge adı balonu
+  if(!showLabels){const hz=overInc?-1:(zi!=null?zi:-1);if(hz!==hoverZoneIdx){hoverZoneIdx=hz;drawMap();}}
 });
 canvas.addEventListener('click',e=>{
   if(vp.moved){vp.moved=false;return;}          // kaydırma yapıldıysa tıklamayı yut
   const n=cn(e);const hit=findIncidentAt(n.x,n.y);
-  if(hit){tooltip.incId=(tooltip.incId===hit.id)?null:hit.id;drawMap();return;}
+  if(hit){tooltip.incId=(tooltip.incId===hit.id)?null:hit.id;hoverZoneIdx=-1;drawMap();return;}
   const zi=findZoneAt(n.x,n.y);
   if(zi!=null){
     tooltip.incId=null;
-    if(focusIdx===zi){clearFocus();}else{focusOnZone(zi);}
+    if(focusIdx===zi){hoverZoneIdx=-1;clearFocus();}else{hoverZoneIdx=zi;focusOnZone(zi);}  // dokununca bölge adını göster (mobil)
     return;
   }
+  hoverZoneIdx=-1;
   // boşluğa tıklama: tooltip ve odağı kapat
   tooltip.incId=null;
   if(focusIdx!==null){clearFocus();}else{drawMap();}
