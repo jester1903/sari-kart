@@ -134,7 +134,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 <div id="mainContent" style="display:none">
   <div class="stats-row">
   <div class="stat-card" id="card-kayipli" onclick="toggleTF('kayipli')"><span class="stat-dot" style="background:#b3123c"></span><div class="stat-num" id="s-kayipli">0</div><div class="stat-lbl">Kayıp Süreli İş Kazası</div></div>
-    <div class="stat-card" id="card-is"     onclick="toggleTF('is')">    <span class="stat-dot" style="background:#e8534a"></span><div class="stat-num" id="s-is">0</div>    <div class="stat-lbl">İş Kazası<span style="display:block;font-size:9px;color:var(--text3);margin-top:1px">kayıp süreli dahil</span></div></div>
+    <div class="stat-card" id="card-is"     onclick="toggleTF('is')">    <span class="stat-dot" style="background:#e8534a"></span><div class="stat-num" id="s-is">0</div>    <div class="stat-lbl">İş Kazası<span style="display:block;font-size:9px;color:var(--text3);margin-top:1px">kayıp süresiz</span></div></div>
     <div class="stat-card" id="card-cevre"  onclick="toggleTF('cevre')"> <span class="stat-dot" style="background:#22c97a"></span><div class="stat-num" id="s-cevre">0</div>  <div class="stat-lbl">Çevre Kazası</div></div>
     <div class="stat-card" id="card-maddi"  onclick="toggleTF('maddi')"> <span class="stat-dot" style="background:#4f8ef7"></span><div class="stat-num" id="s-maddi">0</div>  <div class="stat-lbl">Maddi Hasarlı</div></div>
     <div class="stat-card" id="card-yangin" onclick="toggleTF('yangin')"><span class="stat-dot" style="background:#f5a623"></span><div class="stat-num" id="s-yangin">0</div> <div class="stat-lbl">Yangın</div></div>
@@ -224,7 +224,7 @@ function emptyCounts(){const o={};Object.keys(TYPES).forEach(k=>o[k]=0);return o
 
 // ── Tür grubu: "İş Kazası" seçimi kayıp süreli iş kazalarını da kapsar ──
 // (puanlama/ısı haritası etkilenmez; her olay kendi ağırlığıyla bir kez sayılır)
-const TYPE_GROUPS={ is:['is','kayipli'] };
+const TYPE_GROUPS={};
 function typeGroup(t){ return TYPE_GROUPS[t]||[t]; }
 function matchesType(incType,selected){ return !selected || typeGroup(selected).includes(incType); }
 
