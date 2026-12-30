@@ -550,7 +550,8 @@ function drawTipScreen(ctx,tip,cw,ch){
   const desc=inc.desc||'';
 
   ctx.font=`bold ${fT}px Inter,sans-serif`;
-  const tLines=wrapLines(ctx,title,innerW);
+  // Büyük beyaz başlık açıklamayla (öykü) aynı olduğu için gösterilmez; açıklama yoksa yedek kalır
+  const tLines=desc?[]:wrapLines(ctx,title,innerW);
   ctx.font=`${fM}px Inter,sans-serif`;
   const mLines=wrapLines(ctx,meta,innerW);
   ctx.font=`${fD}px Inter,sans-serif`;
